@@ -57,6 +57,10 @@ const ACTIVITY_VISIBILITY: Record<ActivityEntityName, RoleId[]> = {
         RoleId.PRODUCTION,
         RoleId.PRODUCTION_ASSISTANT,
     ],
+    [ActivityEntityName.PRODUCT_DRAFT]: [
+        RoleId.PRODUCTION,
+        RoleId.PRODUCTION_ASSISTANT,
+    ],
     [ActivityEntityName.ORDER_PRODUCTION]: [
         RoleId.PRODUCTION,
         RoleId.PRODUCTION_ASSISTANT,

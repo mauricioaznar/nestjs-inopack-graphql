@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ProductsModule } from './products/products.module';
+import { ProductDraftsModule } from './product-drafts/product-drafts.module';
 import { OrderProductionTypesModule } from './order-production-types/order-production-types.module';
 import { OrderProductionsModule } from './order-productions/order-productions.module';
 import { OrderProductionProductsModule } from './order-production-products/order-production-products.module';
@@ -17,6 +18,7 @@ import { ProductionPlansModule } from './production-plans/production-plans.modul
 @Module({
     imports: [
         ProductsModule,
+        ProductDraftsModule,
         OrderProductionsModule,
         OrderProductionProductsModule,
         OrderProductionProductsConsumedModule,

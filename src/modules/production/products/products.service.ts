@@ -289,15 +289,30 @@ export class ProductsService {
         });
     }
 
+    // What was made of each product, including drafts that count as it. A
+    // draft's line has no product_id of its own, so the product it counts for
+    // comes back beside the line.
     async getOrderProductionProductsByProductIds(
         productIds: number[],
-    ): Promise<OrderProductionProduct[]> {
+    ): Promise<
+        (OrderProductionProduct & { counts_as_product_id: number | null })[]
+    > {
         if (productIds.length === 0) return [];
         const firstOfDecember = getStringFromDate('2023-12-01');
-        return this.prisma.order_production_products.findMany({
+        const lines = await this.prisma.order_production_products.findMany({
+            include: { product_drafts: { select: { product_id: true } } },
             where: {
                 AND: [
-                    { product_id: { in: productIds } },
+                    {
+                        OR: [
+                            { product_id: { in: productIds } },
+                            {
+                                product_drafts: {
+                                    product_id: { in: productIds },
+                                },
+                            },
+                        ],
+                    },
                     { active: 1 },
                     { order_productions: { active: 1 } },
                     {
@@ -308,16 +323,28 @@ export class ProductsService {
                 ],
             },
         });
+        return lines.map((line) => ({
+            ...line,
+            counts_as_product_id:
+                line.product_id ?? line.product_drafts?.product_id ?? null,
+        }));
     }
 
     // update or insert
     async upsertInput(
         input: ProductUpsertInput,
-        { current_user_id }: { current_user_id?: number | null } = {},
+        {
+            current_user_id,
+            client = this.prisma,
+        }: {
+            current_user_id?: number | null;
+            // Lets promoting a draft create the product in its transaction.
+            client?: Prisma.TransactionClient;
+        } = {},
     ): Promise<Product> {
         await this.validateAndCleanUpsertInput(input);
 
-        return this.prisma.products.upsert({
+        return client.products.upsert({
             create: {
                 ...getCreatedAtProperty(),
                 ...getUpdatedAtProperty(),
@@ -680,7 +707,14 @@ export class ProductsService {
                             some: {
                                 AND: [
                                     {
-                                        product_id: product_id,
+                                        OR: [
+                                            { product_id: product_id },
+                                            {
+                                                product_drafts: {
+                                                    product_id: product_id,
+                                                },
+                                            },
+                                        ],
                                     },
                                     {
                                         active: 1,

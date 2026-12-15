@@ -4,7 +4,7 @@ import { OrderProductionProductsService } from './order-production-products.serv
 import { Public } from '../../auth/decorators/public.decorator';
 import { OrderProductionProduct } from '../../../common/dto/entities/production/order-production-product.dto';
 import { OrderProduction } from '../../../common/dto/entities/production/order-production.dto';
-import { Machine, Product } from '../../../common/dto/entities';
+import { Machine, Product, ProductDraft } from '../../../common/dto/entities';
 
 @Resolver(() => OrderProductionProduct)
 @Public()
@@ -36,6 +36,15 @@ export class OrderProductionProductsResolver {
     ): Promise<Product | null> {
         return this.service.getProduct({
             product_id: orderProductionProduct.product_id,
+        });
+    }
+
+    @ResolveField(() => ProductDraft, { nullable: true })
+    product_draft(
+        orderProductionProduct: OrderProductionProduct,
+    ): Promise<ProductDraft | null> {
+        return this.service.getProductDraft({
+            product_draft_id: orderProductionProduct.product_draft_id,
         });
     }
 }

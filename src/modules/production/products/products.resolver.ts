@@ -239,7 +239,7 @@ export class ProductsResolver {
                 this.productsService.getOrderProductionProductsByProductIds(
                     ids,
                 ),
-            (opp) => opp.product_id,
+            (opp) => opp.counts_as_product_id,
         );
     }
 

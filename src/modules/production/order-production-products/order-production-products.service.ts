@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { OrderProduction } from '../../../common/dto/entities/production/order-production.dto';
-import { Machine, Product } from '../../../common/dto/entities';
+import { Machine, Product, ProductDraft } from '../../../common/dto/entities';
 import { PrismaService } from '../../../common/modules/prisma/prisma.service';
 
 @Injectable()
@@ -45,6 +45,20 @@ export class OrderProductionProductsService {
         return this.prisma.products.findUnique({
             where: {
                 id: product_id,
+            },
+        });
+    }
+
+    async getProductDraft({
+        product_draft_id,
+    }: {
+        product_draft_id?: number | null;
+    }): Promise<ProductDraft | null> {
+        if (!product_draft_id) return null;
+
+        return this.prisma.product_drafts.findUnique({
+            where: {
+                id: product_draft_id,
             },
         });
     }

@@ -14,6 +14,7 @@ export enum ActivityEntityName {
     ORDER_REQUEST = 'orderRequests',
     ORDER_QUOTATION = 'orderQuotations',
     PRODUCT = 'products',
+    PRODUCT_DRAFT = 'productDrafts',
     EMPLOYEE = 'employees',
     ORDER_ADJUSTMENT = 'orderAdjustments',
     ACCOUNT = 'accounts',

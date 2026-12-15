@@ -26,8 +26,12 @@ export class MachineProductEmployeeRun {
 
     // The product this run line made — lets the analysis panel color its series
     // by product when no product sub-filter is active.
-    @Field(() => Int, { nullable: false })
-    product_id: number;
+    @Field(() => Int, { nullable: true })
+    product_id: number | null;
+
+    // Set instead of product_id when the line was a draft.
+    @Field(() => Int, { nullable: true })
+    product_draft_id: number | null;
 
     @Field(() => String, { nullable: false })
     product_description: string;
@@ -68,8 +72,12 @@ export class MachineProductEmployeeRun {
 // only exists to split waste among employees in the fan-out query.
 @ObjectType('MachineProductPerformanceSummary')
 export class MachineProductPerformanceSummary {
-    @Field(() => Int, { nullable: false })
-    product_id: number;
+    @Field(() => Int, { nullable: true })
+    product_id: number | null;
+
+    // Set instead of product_id when the line was a draft.
+    @Field(() => Int, { nullable: true })
+    product_draft_id: number | null;
 
     @Field(() => String, { nullable: false })
     product_description: string;
@@ -300,8 +308,12 @@ export class WeeklyAuditRun {
     @Field(() => String, { nullable: false })
     branch_name: string;
 
-    @Field(() => Int, { nullable: false })
-    product_id: number;
+    @Field(() => Int, { nullable: true })
+    product_id: number | null;
+
+    // Set instead of product_id when the line was a draft.
+    @Field(() => Int, { nullable: true })
+    product_draft_id: number | null;
 
     @Field(() => String, { nullable: false })
     product_description: string;

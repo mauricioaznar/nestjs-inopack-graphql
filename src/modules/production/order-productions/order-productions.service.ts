@@ -31,14 +31,17 @@ import {
     Branch,
     OrderProductionProductConsumed,
     OrderProductionType,
+    ProductDraft,
 } from '../../../common/dto/entities';
 import dayjs from 'dayjs';
+import { ProductDraftsService } from '../product-drafts/product-drafts.service';
 
 @Injectable()
 export class OrderProductionsService {
     constructor(
         private prisma: PrismaService,
         @Inject(CACHE_MANAGER) private cacheManager: Cache,
+        private productDraftsService: ProductDraftsService,
     ) {}
 
     async getOrderProduction({
@@ -111,6 +114,12 @@ export class OrderProductionsService {
                                 id: true,
                                 code: true,
                                 external_description: true,
+                            },
+                        },
+                        product_drafts: {
+                            select: {
+                                id: true,
+                                description: true,
                             },
                         },
                         machines: {
@@ -260,8 +269,20 @@ export class OrderProductionsService {
                     ? {
                           order_production_products: {
                               some: {
-                                  product_id:
-                                      orderProductionQueryArgs.product_id,
+                                  // Drafts that count as this product are
+                                  // part of what was made of it.
+                                  OR: [
+                                      {
+                                          product_id:
+                                              orderProductionQueryArgs.product_id,
+                                      },
+                                      {
+                                          product_drafts: {
+                                              product_id:
+                                                  orderProductionQueryArgs.product_id,
+                                          },
+                                      },
+                                  ],
                                   active: 1,
                               },
                           },
@@ -307,6 +328,18 @@ export class OrderProductionsService {
                                       some: {
                                           products: {
                                               code: {
+                                                  contains: filter,
+                                              },
+                                          },
+                                          active: 1,
+                                      },
+                                  },
+                              },
+                              {
+                                  order_production_products: {
+                                      some: {
+                                          product_drafts: {
+                                              description: {
                                                   contains: filter,
                                               },
                                           },
@@ -370,7 +403,11 @@ export class OrderProductionsService {
     async upsertOrderProduction(
         input: OrderProductionInput,
         { current_user_id }: { current_user_id?: number | null } = {},
-    ): Promise<OrderProduction> {
+    ): Promise<{
+        orderProduction: OrderProduction;
+        // Drafts born with this run, so the caller can log them.
+        createdDrafts: ProductDraft[];
+    }> {
         await this.validateOrderProduction(input);
 
         // Header + three line-sets (products, employees, products_consumed) must
@@ -406,7 +443,12 @@ export class OrderProductionsService {
                 },
             });
 
-            const newProductItems = input.order_production_products;
+            const { lines: newProductItems, createdDrafts } =
+                await this.productDraftsService.resolveProductionLines(tx, {
+                    lines: input.order_production_products,
+                    order_production_type_id: input.order_production_type_id,
+                    current_user_id,
+                });
             const oldProductItems = input.id
                 ? await tx.order_production_products.findMany({
                       where: {
@@ -450,6 +492,7 @@ export class OrderProductionsService {
                         ...getUpdatedAtProperty(),
                         order_production_id: orderProduction.id,
                         product_id: createItem.product_id,
+                        product_draft_id: createItem.product_draft_id,
                         machine_id: createItem.machine_id,
                         kilos: createItem.kilos,
                         active: 1,
@@ -472,7 +515,10 @@ export class OrderProductionsService {
                     await tx.order_production_products.updateMany({
                         data: {
                             ...getUpdatedAtProperty(),
+                            // Both, always: switching a line from a product to
+                            // a draft has to clear the one it leaves behind.
                             product_id: updateItem.product_id,
+                            product_draft_id: updateItem.product_draft_id,
                             machine_id: updateItem.machine_id,
                             kilos: updateItem.kilos,
                             active: 1,
@@ -633,7 +679,7 @@ export class OrderProductionsService {
                 // await this.cacheManager.del(`product_inventory`);
             }
 
-            return orderProduction;
+            return { orderProduction, createdDrafts };
         });
     }
 
@@ -667,6 +713,24 @@ export class OrderProductionsService {
             }
         }
 
+        // DoesEveryLineHaveAProductOrADraft
+        {
+            orderProductionProducts.forEach(
+                ({ product_id, product_draft_id, product_draft }) => {
+                    const count = [
+                        product_id,
+                        product_draft_id,
+                        product_draft,
+                    ].filter(Boolean).length;
+                    if (count !== 1) {
+                        errors.push(
+                            'Cada línea debe tener un producto o un borrador',
+                        );
+                    }
+                },
+            );
+        }
+
         // IsProductGroupCorrectlyCalculated
         {
             orderProductionProducts.forEach((productionProduct) => {
@@ -682,10 +746,12 @@ export class OrderProductionsService {
             });
         }
 
-        // AreProductsAndMachinesUnique
+        // AreProductsAndMachinesUnique — products only. Drafts are checked by
+        // ProductDraftsService, once the new ones have an id.
         {
             orderProductionProducts.forEach(
                 ({ machine_id: machine_id_1, product_id: product_id_1 }) => {
+                    if (!product_id_1) return;
                     let count = 0;
                     orderProductionProducts.forEach(
                         ({
@@ -763,6 +829,57 @@ export class OrderProductionsService {
                     ) {
                         errors.push(
                             `Product: ${product_id} does not belong to order production type: ${input.order_production_type_id}`,
+                        );
+                    }
+                }
+            }
+        }
+
+        // AreDraftsUsable
+        {
+            const draftIds = orderProductionProducts.flatMap(
+                ({ product_draft_id }) =>
+                    product_draft_id ? [product_draft_id] : [],
+            );
+            if (draftIds.length > 0) {
+                const drafts = await this.prisma.product_drafts.findMany({
+                    where: { id: { in: draftIds }, active: 1 },
+                });
+                // A retired draft can stay on the run that already had it, so
+                // that old run remains editable, but cannot join another.
+                const previousLines = input.id
+                    ? await this.prisma.order_production_products.findMany({
+                          where: {
+                              order_production_id: input.id,
+                              active: 1,
+                              product_draft_id: { in: draftIds },
+                          },
+                      })
+                    : [];
+
+                for (const draftId of draftIds) {
+                    const draft = drafts.find(({ id }) => id === draftId);
+                    if (!draft) {
+                        errors.push(`El borrador ${draftId} no existe`);
+                        continue;
+                    }
+                    if (
+                        draft.order_production_type_id !==
+                        input.order_production_type_id
+                    ) {
+                        errors.push(
+                            `El borrador ${draft.description} es de otro tipo de producción`,
+                        );
+                    }
+                    if (
+                        draft.discontinued &&
+                        !previousLines.some(
+                            ({ product_draft_id }) =>
+                                product_draft_id === draftId,
+                        )
+                    ) {
+                        errors.push(
+                            `El borrador ${draft.description} está retirado`,
                         );
                     }
                 }

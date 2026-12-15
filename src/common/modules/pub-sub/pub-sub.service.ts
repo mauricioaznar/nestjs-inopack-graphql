@@ -12,6 +12,7 @@ import {
     OrderRequest,
     OrderSale,
     Product,
+    ProductDraft,
     Resource,
     Transfer,
     User,
@@ -87,6 +88,40 @@ export class PubSubService {
             entity_id: product.id,
             userId,
             title: () => this.activityTitle.product(product),
+            snapshots: { supported: true, old: oldCapture, new: newCapture },
+        });
+    }
+
+    async productDraft({
+        productDraft,
+        type,
+        userId,
+        oldCapture,
+        newCapture,
+    }: {
+        productDraft: ProductDraft;
+        type: ActivityTypeName;
+        userId: number;
+        oldCapture: SnapshotCapture;
+        newCapture: SnapshotCapture;
+    }) {
+        const context: ActivityLogContext = {
+            entityName: ActivityEntityName.PRODUCT_DRAFT,
+            entityId: productDraft.id,
+            activityType: type,
+            userId,
+        };
+        await this.publishEntity(
+            'product_draft',
+            { product_draft: productDraft },
+            context,
+        );
+        await this.publishActivity({
+            entity_name: ActivityEntityName.PRODUCT_DRAFT,
+            type: type,
+            entity_id: productDraft.id,
+            userId,
+            title: () => this.activityTitle.productDraft(productDraft),
             snapshots: { supported: true, old: oldCapture, new: newCapture },
         });
     }
@@ -679,6 +714,10 @@ export class PubSubService {
 
     async listenForProduct() {
         return this.pubSub.asyncIterator('product');
+    }
+
+    async listenForProductDraft() {
+        return this.pubSub.asyncIterator('product_draft');
     }
 
     async listenForOrderProduction() {

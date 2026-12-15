@@ -86,7 +86,7 @@ export class ProductInventoryMovementsService {
             this.prisma.order_production_products.findMany({
                 where: {
                     active: 1,
-                    product_id,
+                    ...countsAsProduct(product_id),
                     order_productions: { active: 1 },
                     ...updatedInWindow('order_productions'),
                 },
@@ -232,7 +232,7 @@ export class ProductInventoryMovementsService {
                 _sum: { kilos: true, groups: true },
                 where: {
                     active: 1,
-                    product_id,
+                    ...countsAsProduct(product_id),
                     order_productions: { active: 1 },
                 },
             }),
@@ -280,6 +280,16 @@ export class ProductInventoryMovementsService {
             ),
         };
     }
+}
+
+// Production that is stock of this product: its own lines plus the drafts that
+// count as it. Same rule as the production leg of getProductsInventory.
+// Wrapped in AND because callers spread it next to updatedInWindow, which has an
+// OR of its own: two spread ORs would keep only the last one.
+function countsAsProduct(product_id: number) {
+    return {
+        AND: [{ OR: [{ product_id }, { product_drafts: { product_id } }] }],
+    };
 }
 
 function round(value: number): number {

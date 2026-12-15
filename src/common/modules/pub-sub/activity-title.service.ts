@@ -214,6 +214,21 @@ export class ActivityTitleService {
         return buildTitle(product.id, product.code, product.external_description);
     }
 
+    /** `Bolsa 40x60 · 40 x 60 cal. 32` */
+    productDraft(productDraft: {
+        id: number;
+        description: string;
+        width: number;
+        length: number;
+        calibre: number;
+    }): string {
+        return buildTitle(
+            productDraft.id,
+            productDraft.description,
+            `${productDraft.width} x ${productDraft.length} cal. ${productDraft.calibre}`,
+        );
+    }
+
     /** `Polietileno alta densidad` */
     resource(resource: { id: number; name?: string | null }): string {
         return buildTitle(resource.id, resource.name);

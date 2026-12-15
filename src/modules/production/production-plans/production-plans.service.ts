@@ -283,14 +283,19 @@ export class ProductionPlansService {
                 machine_id: true,
                 kilos: true,
                 groups: true,
+                product_drafts: { select: { product_id: true } },
             },
         });
 
         const totals = new Map<string, ProductionPlanActual>();
         lines.forEach((line) => {
-            const key = `${line.machine_id ?? ''}:${line.product_id ?? ''}`;
+            // A plan names products, so a draft fulfils the product it counts
+            // as. The inventory this is netted against follows the same rule.
+            const productId =
+                line.product_id ?? line.product_drafts?.product_id ?? null;
+            const key = `${line.machine_id ?? ''}:${productId ?? ''}`;
             const current = totals.get(key) || {
-                product_id: line.product_id,
+                product_id: productId,
                 machine_id: line.machine_id,
                 kilos: 0,
                 groups: 0,

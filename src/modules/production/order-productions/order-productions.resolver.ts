@@ -45,6 +45,7 @@ import { CurrentUser } from '../../auth/decorators/current-user.decorator';
 import { RolesDecorator } from '../../auth/decorators/role.decorator';
 import { RoleId } from '../../../common/dto/entities/auth/role.dto';
 import { AuditUsersService } from '../../../common/services/entities/audit-users.service';
+import { ProductDraftsService } from '../product-drafts/product-drafts.service';
 
 @Resolver(() => OrderProduction)
 @UseGuards(GqlAuthGuard)
@@ -54,6 +55,7 @@ export class OrderProductionsResolver {
         private service: OrderProductionsService,
         private pubSubService: PubSubService,
         private auditUsersService: AuditUsersService,
+        private productDraftsService: ProductDraftsService,
     ) {}
 
     @Query(() => OrderProduction)
@@ -106,10 +108,10 @@ export class OrderProductionsResolver {
               )
             : INTENTIONALLY_ABSENT;
         // OUTSIDE every audit guard — a real save failure still fails.
-        const orderProduction = await this.service.upsertOrderProduction(
-            input,
-            { current_user_id: currentUser.id },
-        );
+        const { orderProduction, createdDrafts } =
+            await this.service.upsertOrderProduction(input, {
+                current_user_id: currentUser.id,
+            });
         const newCapture = await captureSnapshotSafely(
             { ...auditContext, entityId: orderProduction.id },
             'new_snapshot',
@@ -125,6 +127,29 @@ export class OrderProductionsResolver {
             oldCapture,
             newCapture,
         });
+        // A draft born with the run is a record of its own in the trail.
+        for (const productDraft of createdDrafts) {
+            const draftCapture = await captureSnapshotSafely(
+                {
+                    entityName: ActivityEntityName.PRODUCT_DRAFT,
+                    entityId: productDraft.id,
+                    activityType: ActivityTypeName.CREATE,
+                    userId: currentUser.id,
+                },
+                'new_snapshot',
+                () =>
+                    this.productDraftsService.getProductDraftSnapshot({
+                        product_draft_id: productDraft.id,
+                    }),
+            );
+            await this.pubSubService.productDraft({
+                productDraft,
+                type: ActivityTypeName.CREATE,
+                userId: currentUser.id,
+                oldCapture: INTENTIONALLY_ABSENT,
+                newCapture: draftCapture,
+            });
+        }
         return orderProduction;
     }
 

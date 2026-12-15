@@ -27,6 +27,10 @@ export class EmployeesRecord {
     @Field(() => Int, { nullable: true })
     product_id: number;
 
+    // Set instead of product_id when the line was a draft.
+    @Field(() => Int, { nullable: true })
+    product_draft_id: number | null;
+
     @Field(() => Int, { nullable: true })
     machine_id: number;
 

@@ -41,7 +41,7 @@ export class ProductionSummaryService {
             });
 
         const andWhereOrderProductionType = order_production_type_id
-            ? `and (order_productions.order_production_type_id = ${order_production_type_id} and products.order_production_type_id = ${order_production_type_id})`
+            ? `and (order_productions.order_production_type_id = ${order_production_type_id} and coalesce(product_drafts.order_production_type_id, products.order_production_type_id) = ${order_production_type_id})`
             : '';
         const andWhereWasteOrderProductionType = order_production_type_id
             ? `and order_productions.order_production_type_id = ${order_production_type_id}`
@@ -88,12 +88,13 @@ export class ProductionSummaryService {
                      ${convertToInt('length')},
                      ${convertToInt('calibre')},
                      ${convertToInt('product_id')},
+                     ${convertToInt('product_draft_id')},
                      ${convertToInt('hours')},
                      ${convertToInt('order_production_product_id')},
                      product_description`;
 
                 groupByEntityGroup =
-                    'machine_id, machine_type_id, machine_name, branch_name, branch_id, product_category_id, product_category_name, product_id, product_description, width, length, calibre, hours, order_production_product_id';
+                    'machine_id, machine_type_id, machine_name, branch_name, branch_id, product_category_id, product_category_name, product_id, product_draft_id, product_description, width, length, calibre, hours, order_production_product_id';
                 break;
         }
 
@@ -123,17 +124,22 @@ export class ProductionSummaryService {
                  order_production_products.kilos,
                  order_production_products.id order_production_product_id,
                  order_production_products.product_id product_id,
-                 products.external_description product_description,
-                 products.width width,
-                 products.length length,
-                 products.calibre calibre
+                 order_production_products.product_draft_id product_draft_id,
+                 if(product_drafts.id is null, products.external_description, product_drafts.description) product_description,
+                 if(product_drafts.id is null, products.width, product_drafts.width) width,
+                 if(product_drafts.id is null, products.length, product_drafts.length) length,
+                 if(product_drafts.id is null, products.calibre, product_drafts.calibre) calibre
              from order_production_products
                 join order_productions
                 on order_productions.id = order_production_products.order_production_id
                 join order_production_type
                 on order_production_type.id = order_productions.order_production_type_id
-                join products
-                on products.id = order_production_products.product_id
+                left join product_drafts
+                on product_drafts.id = order_production_products.product_draft_id
+                -- For a draft this is the product it counts as, if any: it only
+                -- lends its category. Name and measurements are the draft's own.
+                left join products
+                on products.id = coalesce(order_production_products.product_id, product_drafts.product_id)
                 left join product_categories
                 on product_categories.id = products.product_category_id
                 join machines

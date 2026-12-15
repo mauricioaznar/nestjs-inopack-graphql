@@ -38,10 +38,13 @@ export class EmployeesSummaryService {
 
         const selectEntityGroup = `${convertToInt(
             'product_id',
-        )}, ${convertToInt('machine_id')}, ${convertToInt(
+        )}, ${convertToInt('product_draft_id')}, ${convertToInt(
+            'machine_id',
+        )}, ${convertToInt(
             'employee_id',
         )}, product_name, employee_name, machine_name,`;
-        const groupByEntityGroup = 'product_id, machine_id, employee_id,';
+        const groupByEntityGroup =
+            'product_id, product_draft_id, product_name, machine_id, employee_id,';
 
         const queryString = `
             select sum(ctc.kilos)                       as               kilos,
@@ -60,8 +63,9 @@ export class EmployeesSummaryService {
                          order_production_employees.is_leader is_leader,
                          employees.fullname employee_name,
                          employees.id employee_id,
-                         products.external_description product_name,
+                         if(product_drafts.id is null, products.external_description, product_drafts.description) product_name,
                          products.id product_id,
+                         product_drafts.id product_draft_id,
                          machines.id machine_id,
                          machines.name machine_name
                     from order_productions
@@ -73,6 +77,8 @@ export class EmployeesSummaryService {
                         on employees.id = order_production_employees.employee_id
                         left join products
                         on products.id = order_production_products.product_id
+                        left join product_drafts
+                        on product_drafts.id = order_production_products.product_draft_id
                         left join machines
                         on machines.id = order_production_products.machine_id
                     where order_productions.active = 1

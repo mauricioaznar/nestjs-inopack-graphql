@@ -64,6 +64,10 @@ export class ProductionRecord {
     @Field(() => Int, { nullable: true })
     product_id: number | null;
 
+    // Set instead of product_id when the line was a draft.
+    @Field(() => Int, { nullable: true })
+    product_draft_id: number | null;
+
     @Field(() => String, { nullable: true })
     product_description: string | null;
 

@@ -33,6 +33,8 @@ export default async function setupDatabase() {
 
     // level 4
     await prismaService.order_requests.deleteMany();
+    // Points at products and is pointed at by the production lines above.
+    await prismaService.product_drafts.deleteMany();
     await prismaService.products.deleteMany();
     await prismaService.user_roles.deleteMany();
     // Same reason as every other table in this list: the FK to `users` has no

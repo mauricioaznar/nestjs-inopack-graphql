@@ -25,6 +25,12 @@ import { convertToInt } from '../../../common/helpers/sql/convert-to-int';
 // of the frontend HOURLY_DATA_EPOCH.
 export const HOURLY_DATA_EPOCH = '2026-01-01';
 
+// How many different things a run made. Drafts have no product_id, so counting
+// only that column would call a product + draft run "single product" and let its
+// unreliable hours into the baselines.
+const DISTINCT_PRODUCT_COUNT =
+    'count(distinct product_id) + count(distinct product_draft_id)';
+
 @Injectable()
 export class ProductionPerformanceService {
     constructor(private prisma: PrismaService) {}
@@ -93,7 +99,8 @@ export class ProductionPerformanceService {
                 ${convertToInt('coalesce(ope.employee_id, 0)', 'employee_id')},
                 coalesce(e.fullname, 'Sin empleado asignado') as employee_name,
                 ${convertToInt('opp.product_id', 'product_id')},
-                products.external_description as product_description,
+                ${convertToInt('opp.product_draft_id', 'product_draft_id')},
+                coalesce(product_drafts.description, products.external_description) as product_description,
                 ${convertToInt('op.id', 'order_production_id')},
                 op.start_date as date,
                 opp.kilos as kilos,
@@ -119,13 +126,15 @@ export class ProductionPerformanceService {
                 and ope.active = 1
             left join employees e
                 on e.id = ope.employee_id
-            join products
+            left join products
                 on products.id = opp.product_id
+            left join product_drafts
+                on product_drafts.id = opp.product_draft_id
             join (
                 select
                     order_production_id,
                     sum(kilos) as total_kilos,
-                    count(distinct product_id) as product_count
+                    ${DISTINCT_PRODUCT_COUNT} as product_count
                 from order_production_products
                 where active = 1
                 group by order_production_id
@@ -225,7 +234,7 @@ export class ProductionPerformanceService {
                 -- trustworthy. Matches the pt.product_count of the scatter query.
                 select
                     order_production_id,
-                    count(distinct product_id) as product_count
+                    ${DISTINCT_PRODUCT_COUNT} as product_count
                 from order_production_products
                 where active = 1
                 group by order_production_id
@@ -379,7 +388,7 @@ export class ProductionPerformanceService {
                     SELECT
                         order_production_id,
                         SUM(kilos) as total_kilos,
-                        COUNT(DISTINCT product_id) as product_count
+                        ${DISTINCT_PRODUCT_COUNT} as product_count
                     FROM order_production_products
                     WHERE active = 1
                     GROUP BY order_production_id
@@ -588,7 +597,8 @@ export class ProductionPerformanceService {
         return this.prisma.$queryRawUnsafe(`
             select
                 ${convertToInt('opp.product_id', 'product_id')},
-                products.external_description as product_description,
+                ${convertToInt('opp.product_draft_id', 'product_draft_id')},
+                coalesce(product_drafts.description, products.external_description) as product_description,
                 ${convertToInt('count(distinct op.id)', 'runs')},
                 sum(opp.kilos) as kilos,
                 sum(coalesce(opp.hours, 0)) as hours,
@@ -605,10 +615,14 @@ export class ProductionPerformanceService {
             join order_productions op
                 on op.id = opp.order_production_id
                 and op.active = 1
-            join products
+            left join products
                 on products.id = opp.product_id
                 and products.active = 1
                 and products.discontinued = 0
+            left join product_drafts
+                on product_drafts.id = opp.product_draft_id
+                and product_drafts.active = 1
+                and product_drafts.discontinued = 0
             join (
                 select order_production_id, sum(kilos) as total_kilos
                 from order_production_products
@@ -617,8 +631,14 @@ export class ProductionPerformanceService {
             ) pt on pt.order_production_id = op.id
             where opp.active = 1
                 and opp.machine_id = ${Number(machine_id)}
+                -- Retired products and drafts matched neither join above.
+                and (products.id is not null or product_drafts.id is not null)
                 ${sharedFilters}
-            group by opp.product_id, products.external_description
+            group by
+                opp.product_id,
+                opp.product_draft_id,
+                product_drafts.description,
+                products.external_description
             order by sum(opp.kilos) desc
         `);
     }
@@ -745,7 +765,8 @@ export class ProductionPerformanceService {
                 ${convertToInt('op.branch_id', 'branch_id')},
                 coalesce(b.name, '') as branch_name,
                 ${convertToInt('opp.product_id', 'product_id')},
-                products.external_description as product_description,
+                ${convertToInt('opp.product_draft_id', 'product_draft_id')},
+                coalesce(product_drafts.description, products.external_description) as product_description,
                 sum(opp.kilos) as kilos,
                 sum(coalesce(opp.hours, 0)) as hours,
                 sum(coalesce(opp.groups, 0)) as \`groups\`,
@@ -770,13 +791,15 @@ export class ProductionPerformanceService {
                 on m.id = opp.machine_id
             left join branches b
                 on b.id = op.branch_id
-            join products
+            left join products
                 on products.id = opp.product_id
+            left join product_drafts
+                on product_drafts.id = opp.product_draft_id
             join (
                 select
                     order_production_id,
                     sum(kilos) as total_kilos,
-                    count(distinct product_id) as product_count
+                    ${DISTINCT_PRODUCT_COUNT} as product_count
                 from order_production_products
                 where active = 1
                 group by order_production_id
@@ -802,10 +825,12 @@ export class ProductionPerformanceService {
                 op.branch_id,
                 b.name,
                 opp.product_id,
+                opp.product_draft_id,
+                product_drafts.description,
                 products.external_description,
                 pt.product_count,
                 emp.employee_names
-            order by op.start_date, m.name, products.external_description
+            order by op.start_date, m.name, product_description
         `);
     }
 }

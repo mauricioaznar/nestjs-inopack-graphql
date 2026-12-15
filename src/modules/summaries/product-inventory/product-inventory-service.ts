@@ -105,16 +105,21 @@ export class ProductInventoryService {
                 LEFT JOIN (
                                      SELECT SUM(order_production_products.kilos)      as kilos,
                                      SUM(order_production_products.\`groups\`) as \`groups\`,
-                                     order_production_products.product_id      as product_id,
+                                     COALESCE(order_production_products.product_id, product_drafts.product_id) as counted_product_id,
                                      MAX(order_production_products.updated_at) as last_update
                                      FROM order_production_products
                                      JOIN order_productions
                                      ON order_productions.id = order_production_products.order_production_id
+                                     -- A draft's kilos are stock of the product
+                                     -- it counts as. Unlinked drafts group under
+                                     -- NULL and match no product, on purpose.
+                                     LEFT JOIN product_drafts
+                                     ON product_drafts.id = order_production_products.product_draft_id
                                      WHERE order_productions.active = 1
                                         AND order_production_products.active = 1
-                                     GROUP BY product_id
+                                     GROUP BY counted_product_id
                     ) as production_products
-                ON production_products.product_id = products.id
+                ON production_products.counted_product_id = products.id
                 -- Consumption leg (extrusión). Bobinas leave inventory not as a
                 -- sale but by being fed into a corte machine to make bags; each
                 -- consumed row lives in order_production_products_consumed. Type 1

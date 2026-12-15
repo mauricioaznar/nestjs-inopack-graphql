@@ -231,10 +231,13 @@ model order_production_products {
   machine_id          Int?               @db.UnsignedInt
   order_production_id Int?               @db.UnsignedInt
   hours               Float?
+  product_draft_id    Int?               @db.UnsignedInt
   machines            machines?          @relation(fields: [machine_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "order_production_products_machine_id_foreign")
   order_productions   order_productions? @relation(fields: [order_production_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "order_production_products_order_production_id_foreign")
   products            products?          @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "order_production_products_product_id_foreign")
+  product_drafts      product_drafts?    @relation(fields: [product_draft_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "order_production_products_product_draft_id_foreign")
 
+  @@index([product_draft_id], map: "order_production_products_product_draft_id_foreign")
   @@index([machine_id], map: "order_production_products_machine_id_foreign")
   @@index([order_production_id], map: "order_production_products_order_production_id_foreign")
   @@index([product_id], map: "order_production_products_product_id_foreign")
@@ -251,6 +254,7 @@ model order_production_type {
   order_productions  order_productions[]
   product_categories product_categories[]
   products           products[]
+  product_drafts     product_drafts[]
 }
 
 model order_productions {
@@ -633,6 +637,7 @@ model products {
   order_quotation_products     order_quotation_products[]
   order_sale_products          order_sale_products[]
   production_plan_row_products production_plan_row_products[]
+  product_drafts               product_drafts[]
   product_categories           product_categories?            @relation(fields: [product_category_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_category_id")
   product_materials            product_materials?             @relation(fields: [product_material_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_material_id")
   order_production_type        order_production_type?         @relation(fields: [order_production_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "products_order_production_type_id_foreign")
@@ -738,6 +743,8 @@ model users {
   order_sales_updated_by       order_sales[]       @relation("order_sales_updated_by")
   products_created_by          products[]          @relation("products_created_by")
   products_updated_by          products[]          @relation("products_updated_by")
+  product_drafts_created_by    product_drafts[]    @relation("product_drafts_created_by")
+  product_drafts_updated_by    product_drafts[]    @relation("product_drafts_updated_by")
   resources_created_by         resources[]         @relation("resources_created_by")
   resources_updated_by         resources[]         @relation("resources_updated_by")
   transfers_created_by         transfers[]         @relation("transfers_created_by")
@@ -896,6 +903,32 @@ model spares {
   spare_categories        spare_categories?         @relation(fields: [spare_category_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "spares_spare_category_id_foreign")
 
   @@index([spare_category_id], map: "spares_spare_category_id_foreign")
+}
+
+model product_drafts {
+  id                        Int                         @id @default(autoincrement()) @db.UnsignedInt
+  active                    Int                         @default(1)
+  description               String                      @db.VarChar(255)
+  width                     Float
+  length                    Float
+  calibre                   Float
+  discontinued              Boolean                     @default(false)
+  order_production_type_id  Int                         @db.UnsignedInt
+  product_id                Int?                        @db.UnsignedInt
+  created_at                DateTime?                   @db.DateTime(0)
+  updated_at                DateTime?                   @db.DateTime(0)
+  created_by_id             Int?                        @db.UnsignedInt
+  updated_by_id             Int?                        @db.UnsignedInt
+  created_by_user           users?                      @relation("product_drafts_created_by", fields: [created_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_drafts_created_by_id_foreign")
+  updated_by_user           users?                      @relation("product_drafts_updated_by", fields: [updated_by_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_drafts_updated_by_id_foreign")
+  order_production_type     order_production_type       @relation(fields: [order_production_type_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_drafts_order_production_type_id_foreign")
+  products                  products?                   @relation(fields: [product_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "product_drafts_product_id_foreign")
+  order_production_products order_production_products[]
+
+  @@index([order_production_type_id], map: "product_drafts_order_production_type_id_foreign")
+  @@index([product_id], map: "product_drafts_product_id_foreign")
+  @@index([created_by_id], map: "product_drafts_created_by_id_foreign")
+  @@index([updated_by_id], map: "product_drafts_updated_by_id_foreign")
 }
 
 model product_categories {

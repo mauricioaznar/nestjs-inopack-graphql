@@ -341,46 +341,44 @@ export class MaterialBalanceSummaryService {
         // Wrapped in a derived table so the `kilos_packed > 0` filter is a plain
         // WHERE over an alias. `HAVING` on an alias in a query with no GROUP BY
         // and no aggregate in the select list is not something to rely on.
+        //
+        // A product's kilos are its own lines plus those of the drafts that
+        // count as it. Two sums rather than one OR, so each keeps its index.
+        const producedKilosSql = (consumesInput: 0 | 1): string => {
+            const sumWhere = (join: string, condition: string) => `
+                        (select coalesce(sum(order_production_products.kilos), 0)
+                         from order_production_products
+                             join order_productions
+                             on order_productions.id =
+                                order_production_products.order_production_id
+                             join machines
+                             on machines.id = order_production_products.machine_id
+                             ${join}
+                         where order_production_products.active = 1
+                           and ${condition}
+                           and machines.consumes_input = ${consumesInput}
+                           and order_productions.active = 1
+                           and order_productions.order_production_type_id =
+                               ${CORTE_Y_EMPAQUE_ORDER_PRODUCTION_TYPE_ID}
+                           and order_productions.start_date >= '${formattedStartDate}'
+                           and order_productions.start_date < '${formattedEndDate}')`;
+
+            return `${sumWhere(
+                '',
+                'order_production_products.product_id = products.id',
+            )} + ${sumWhere(
+                `join product_drafts
+                             on product_drafts.id =
+                                order_production_products.product_draft_id`,
+                'product_drafts.product_id = products.id',
+            )}`;
+        };
         const productsQuery = `
             select * from (
             select ${convertToInt('products.id', 'product_id')},
                    products.external_description as product_description,
-                   ${convertToInt(
-                       `(select coalesce(sum(order_production_products.kilos), 0)
-                         from order_production_products
-                             join order_productions
-                             on order_productions.id =
-                                order_production_products.order_production_id
-                             join machines
-                             on machines.id = order_production_products.machine_id
-                         where order_production_products.active = 1
-                           and order_production_products.product_id = products.id
-                           and machines.consumes_input = 0
-                           and order_productions.active = 1
-                           and order_productions.order_production_type_id =
-                               ${CORTE_Y_EMPAQUE_ORDER_PRODUCTION_TYPE_ID}
-                           and order_productions.start_date >= '${formattedStartDate}'
-                           and order_productions.start_date < '${formattedEndDate}')`,
-                       'kilos_packed',
-                   )},
-                   ${convertToInt(
-                       `(select coalesce(sum(order_production_products.kilos), 0)
-                         from order_production_products
-                             join order_productions
-                             on order_productions.id =
-                                order_production_products.order_production_id
-                             join machines
-                             on machines.id = order_production_products.machine_id
-                         where order_production_products.active = 1
-                           and order_production_products.product_id = products.id
-                           and machines.consumes_input = 1
-                           and order_productions.active = 1
-                           and order_productions.order_production_type_id =
-                               ${CORTE_Y_EMPAQUE_ORDER_PRODUCTION_TYPE_ID}
-                           and order_productions.start_date >= '${formattedStartDate}'
-                           and order_productions.start_date < '${formattedEndDate}')`,
-                       'kilos_cut',
-                   )},
+                   ${convertToInt(producedKilosSql(0), 'kilos_packed')},
+                   ${convertToInt(producedKilosSql(1), 'kilos_cut')},
                    ${convertToInt(
                        `(select coalesce(sum(order_sale_products.kilos), 0)
                          from order_sale_products
